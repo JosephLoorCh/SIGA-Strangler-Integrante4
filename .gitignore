@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+pruebas-carga/resultados/*
+!pruebas-carga/resultados/.gitkeep
+*.log
+.DS_Store

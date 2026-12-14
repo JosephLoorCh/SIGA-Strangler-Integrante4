@@ -1,0 +1,28 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: fachada
+    static_configs:
+      - targets: ["fachada:8000"]
+
+  - job_name: legado-simulado
+    static_configs:
+      - targets: ["legado-simulado:8000"]
+
+  - job_name: servicio-tramites
+    static_configs:
+      - targets: ["servicio-tramites:8000"]
+
+  - job_name: servicio-citas
+    static_configs:
+      - targets: ["servicio-citas:8000"]
+
+  - job_name: servicio-becas
+    static_configs:
+      - targets: ["servicio-becas:8000"]
+
+  - job_name: worker-becas
+    static_configs:
+      - targets: ["worker-becas:8000"]

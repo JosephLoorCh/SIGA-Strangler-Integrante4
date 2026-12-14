@@ -1,0 +1,324 @@
+# =============================================================================
+# SIGA-IES -> SIGA+N | Laboratorio Strangler Fig
+# Entorno modular, 100% sintetico, reproducible en la PC de cada integrante.
+# =============================================================================
+name: siga-strangel
+
+x-python-common: &python-common
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONUNBUFFERED: "1"
+
+services:
+  # ---------------------------------------------------------------------------
+  # Cache y cola (Redis Streams). Un solo proceso para todo el laboratorio.
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: siga-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    networks: [siga-net]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 3s
+
+  # ---------------------------------------------------------------------------
+  # Toxiproxy: TODO el trafico al legado pasa por aqui (incluidos los servicios
+  # nuevos). Asi podemos inyectar latencia/fallas sin tocar codigo.
+  #   :8474 -> API de control
+  #   :8475 -> proxy del legado (upstream legado-simulado:8000)
+  # ---------------------------------------------------------------------------
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.5.0
+    container_name: siga-toxiproxy
+    ports:
+      - "${TOXIPROXY_PORT:-8474}:8474"
+      - "${TOXIPROXY_PROXY_PORT:-8475}:8475"
+    networks: [siga-net]
+
+  toxiproxy-init:
+    build:
+      context: .
+      dockerfile: toxiproxy/Dockerfile
+    container_name: siga-toxiproxy-init
+    restart: "no"
+    depends_on: [toxiproxy]
+    networks: [siga-net]
+    environment:
+      TOXIPROXY_URL: http://toxiproxy:8474
+      PROXY_NAME: legado
+      PROXY_LISTEN: "0.0.0.0:8475"
+      LEGADO_UPSTREAM: legado-simulado:8000
+
+  # ---------------------------------------------------------------------------
+  # Monolito legado simulado (detras de Toxiproxy).
+  # ---------------------------------------------------------------------------
+  legado-simulado:
+    build:
+      context: .
+      dockerfile: legado-simulado/Dockerfile
+    container_name: siga-legado
+    expose: ["8000"]
+    ports:
+      - "${LEGADO_DIRECT_PORT:-18000}:8000" # solo debugging directo
+    networks: [siga-net]
+    environment:
+      <<: *python-common
+      SEED: ${SEED:-2026}
+      LEGADO_LATENCY_MS: ${LEGADO_LATENCY_MS:-120}
+      LEGADO_LATENCY_JITTER_MS: ${LEGADO_LATENCY_JITTER_MS:-60}
+      LEGADO_MAX_CONCURRENCY: ${LEGADO_MAX_CONCURRENCY:-8}
+      LEGADO_FAILURE_RATE: ${LEGADO_FAILURE_RATE:-0.0}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  # ---------------------------------------------------------------------------
+  # Servicios nuevos (Strangler).
+  # ---------------------------------------------------------------------------
+  servicio-tramites:
+    build:
+      context: .
+      dockerfile: servicios/servicio-tramites/Dockerfile
+    container_name: siga-servicio-tramites
+    expose: ["8000"]
+    ports:
+      - "${TRAMITES_PORT:-8001}:8000"
+    networks: [siga-net]
+    depends_on:
+      redis:
+        condition: service_healthy
+      legado-simulado:
+        condition: service_healthy
+    environment:
+      <<: *python-common
+      REDIS_URL: redis://redis:6379/0
+      LEGADO_URL: http://toxiproxy:8475
+      CACHE_ENABLED: ${CACHE_ENABLED:-true}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-30}
+      CB_ENABLED: ${CB_ENABLED:-true}
+      CB_FAILURE_THRESHOLD: ${CB_FAILURE_THRESHOLD:-5}
+      CB_RECOVERY_TIMEOUT: ${CB_RECOVERY_TIMEOUT:-10}
+      CB_HALF_OPEN_MAX_CALLS: ${CB_HALF_OPEN_MAX_CALLS:-2}
+      RETRY_MAX_ATTEMPTS: ${RETRY_MAX_ATTEMPTS:-2}
+      RETRY_BASE_DELAY: ${RETRY_BASE_DELAY:-0.05}
+      RETRY_JITTER: ${RETRY_JITTER:-0.05}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-10}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  servicio-citas:
+    build:
+      context: .
+      dockerfile: servicios/servicio-citas/Dockerfile
+    container_name: siga-servicio-citas
+    expose: ["8000"]
+    ports:
+      - "${CITAS_PORT:-8002}:8000"
+    networks: [siga-net]
+    depends_on:
+      legado-simulado:
+        condition: service_healthy
+    environment:
+      <<: *python-common
+      LEGADO_URL: http://toxiproxy:8475
+      CITAS_CUPOS_TOTALES: ${CITAS_CUPOS_TOTALES:-40}
+      CITAS_MAX_CONCURRENT: ${CITAS_MAX_CONCURRENT:-5}
+      CB_ENABLED: ${CB_ENABLED:-true}
+      CB_FAILURE_THRESHOLD: ${CB_FAILURE_THRESHOLD:-5}
+      CB_RECOVERY_TIMEOUT: ${CB_RECOVERY_TIMEOUT:-10}
+      CB_HALF_OPEN_MAX_CALLS: ${CB_HALF_OPEN_MAX_CALLS:-2}
+      RETRY_MAX_ATTEMPTS: ${RETRY_MAX_ATTEMPTS:-2}
+      RETRY_BASE_DELAY: ${RETRY_BASE_DELAY:-0.05}
+      RETRY_JITTER: ${RETRY_JITTER:-0.05}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-10}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  servicio-becas:
+    build:
+      context: .
+      dockerfile: servicios/servicio-becas/Dockerfile
+    container_name: siga-servicio-becas
+    expose: ["8000"]
+    ports:
+      - "${BECAS_PORT:-8003}:8000"
+    networks: [siga-net]
+    depends_on:
+      redis:
+        condition: service_healthy
+      legado-simulado:
+        condition: service_healthy
+    environment:
+      <<: *python-common
+      REDIS_URL: redis://redis:6379/0
+      LEGADO_URL: http://toxiproxy:8475
+      BECAS_MODE: ${BECAS_MODE:-queue}      # sync | queue
+      BECAS_STREAM: ${BECAS_STREAM:-becas:postulaciones}
+      CB_ENABLED: ${CB_ENABLED:-true}
+      CB_FAILURE_THRESHOLD: ${CB_FAILURE_THRESHOLD:-5}
+      CB_RECOVERY_TIMEOUT: ${CB_RECOVERY_TIMEOUT:-10}
+      CB_HALF_OPEN_MAX_CALLS: ${CB_HALF_OPEN_MAX_CALLS:-2}
+      RETRY_MAX_ATTEMPTS: ${RETRY_MAX_ATTEMPTS:-2}
+      RETRY_BASE_DELAY: ${RETRY_BASE_DELAY:-0.05}
+      RETRY_JITTER: ${RETRY_JITTER:-0.05}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-10}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  worker-becas:
+    build:
+      context: .
+      dockerfile: servicios/worker-becas/Dockerfile
+    container_name: siga-worker-becas
+    expose: ["8000"]
+    networks: [siga-net]
+    depends_on:
+      redis:
+        condition: service_healthy
+      legado-simulado:
+        condition: service_healthy
+    environment:
+      <<: *python-common
+      REDIS_URL: redis://redis:6379/0
+      LEGADO_URL: http://toxiproxy:8475
+      BECAS_STREAM: ${BECAS_STREAM:-becas:postulaciones}
+      BECAS_GROUP: ${BECAS_GROUP:-sigagrupo}
+      BECAS_CONSUMER: ${BECAS_CONSUMER:-worker-1}
+      CB_ENABLED: ${CB_ENABLED:-true}
+      CB_FAILURE_THRESHOLD: ${CB_FAILURE_THRESHOLD:-5}
+      CB_RECOVERY_TIMEOUT: ${CB_RECOVERY_TIMEOUT:-10}
+      CB_HALF_OPEN_MAX_CALLS: ${CB_HALF_OPEN_MAX_CALLS:-2}
+      RETRY_MAX_ATTEMPTS: ${RETRY_MAX_ATTEMPTS:-2}
+      RETRY_BASE_DELAY: ${RETRY_BASE_DELAY:-0.05}
+      RETRY_JITTER: ${RETRY_JITTER:-0.05}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-10}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  # ---------------------------------------------------------------------------
+  # Fachada Strangler: unico punto de entrada. Sin estado, enrutado dinamico.
+  #   MODE=baseline -> 100% legado | MODE=variant -> % segun TRAFFIC_SPLIT_PCT
+  # ---------------------------------------------------------------------------
+  fachada:
+    build:
+      context: .
+      dockerfile: fachada/Dockerfile
+    container_name: siga-fachada
+    ports:
+      - "${FACHADA_PORT:-8000}:8000"
+    networks: [siga-net]
+    depends_on:
+      legado-simulado:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      servicio-tramites:
+        condition: service_healthy
+      servicio-citas:
+        condition: service_healthy
+      servicio-becas:
+        condition: service_healthy
+    environment:
+      <<: *python-common
+      MODE: ${MODE:-baseline}
+      TRAFFIC_SPLIT_PCT: ${TRAFFIC_SPLIT_PCT:-50}
+      ROUTE_TRAMITES: ${ROUTE_TRAMITES:-auto}   # auto | legacy | new
+      ROUTE_CITAS: ${ROUTE_CITAS:-auto}
+      ROUTE_BECAS: ${ROUTE_BECAS:-auto}
+      LEGADO_URL: http://toxiproxy:8475
+      TRAMITES_URL: http://servicio-tramites:8000
+      CITAS_URL: http://servicio-citas:8000
+      BECAS_URL: http://servicio-becas:8000
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-10}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  # ---------------------------------------------------------------------------
+  # k6 opcional: `docker compose --profile k6 run --rm k6 run 01-...js`
+  # (también se puede instalar k6 en el host y usar pruebas-carga/runner.py).
+  # ---------------------------------------------------------------------------
+  k6:
+    image: grafana/k6:0.50.0
+    profiles: ["k6"]
+    working_dir: /scripts
+    networks: [siga-net]
+    volumes:
+      - ./pruebas-carga:/scripts:ro
+    environment:
+      K6_BASE_URL: ${K6_BASE_URL:-http://fachada:8000}
+      TOXIPROXY_URL: http://toxiproxy:8474
+      LEGADO_ADMIN_URL: http://legado-simulado:8000
+      K6_PEAK_VUS: ${K6_PEAK_VUS:-30}
+      K6_RAMP_SECONDS: ${K6_RAMP_SECONDS:-10}
+      K6_PEAK_SECONDS: ${K6_PEAK_SECONDS:-30}
+      K6_P95_LIMIT_MS: ${K6_P95_LIMIT_MS:-2000}
+      K6_ERROR_LIMIT: ${K6_ERROR_LIMIT:-0.05}
+
+  # ---------------------------------------------------------------------------
+  # Observabilidad.
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: siga-prometheus
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    networks: [siga-net]
+    volumes:
+      - ./observabilidad/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: siga-grafana
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    networks: [siga-net]
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./observabilidad/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observabilidad/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+networks:
+  siga-net:
+    driver: bridge
+
+volumes:
+  prometheus-data:
+  grafana-data:
