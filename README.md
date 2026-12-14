@@ -43,7 +43,7 @@ ejecuta **su** escenario sin saturar la máquina de los demás.
 │   ├── toxiproxy-control.py      # Inyección manual de latencia/fallos
 │   └── resultados/               # Salidas ignoradas por Git
 ├── adrs/                         # Plantilla + ADR-001..004 en blanco
-└── docs/                         # Arquitectura, puertos, escenarios, operaciones
+└── docs/                         # Arquitectura, puertos, escenarios, operaciones, validación
 ```
 
 Detalle de la arquitectura: [`docs/arquitectura.md`](docs/arquitectura.md).
@@ -118,6 +118,12 @@ Abrir:
 - Configuración de la fachada: <http://localhost:8000/admin/config>
 
 Si algo no arranca: [`docs/operaciones.md`](docs/operaciones.md).
+
+> **Antes de la primera ejecución:** revisar [`docs/validacion.md`](docs/validacion.md).
+> Registra qué se verificó en estático (sintaxis, JSON/YAML y `docker compose config`)
+> y qué queda pendiente: el build y el `up` reales, porque el daemon de Docker no
+> estaba disponible en la máquina donde se generó el repositorio. Incluye además
+> el checklist de arranque y el recordatorio de comandos.
 
 ---
 
