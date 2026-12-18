@@ -62,28 +62,43 @@ def extraer(summary_path: Path) -> dict:
     with summary_path.open("r", encoding="utf-8") as handle:
         summary = json.load(handle)
     metrics = summary.get("metrics", {})
-    duration = metrics.get("http_req_duration", {}).get("values", {})
-    requests = metrics.get("http_reqs", {}).get("values", {})
-    failed = metrics.get("http_req_failed", {}).get("values", {})
-    checks = metrics.get("checks", {}).get("values", {})
+    # k6 versions differ: some nest values under "values", while current
+    # summary-export output stores the metric values directly in the object.
+    def values(name: str) -> dict:
+        metric = metrics.get(name, {})
+        return metric.get("values", metric)
+
+    duration = values("http_req_duration")
+    requests = values("http_reqs")
+    failed = values("http_req_failed")
+    checks = values("checks")
     return {
-        "p95_ms": duration.get("p(95)") * 1000 if duration.get("p(95)") is not None else None,
-        "avg_ms": duration.get("avg") * 1000 if duration.get("avg") is not None else None,
+        # k6 summary-export durations are already expressed in milliseconds.
+        "p95_ms": duration.get("p(95)"),
+        "avg_ms": duration.get("avg"),
         "rps": requests.get("rate"),
         "total_requests": requests.get("count"),
-        "tasa_error": failed.get("rate"),
-        "checks_rate": checks.get("rate"),
+        "tasa_error": failed.get("rate", failed.get("value")),
+        "checks_rate": checks.get("rate", checks.get("value")),
     }
 
 
-def run_once(k6_cmd: list[str], script: Path, summary_path: Path, base_url: str) -> int:
+def run_once(
+    k6_cmd: list[str],
+    script: Path,
+    summary_path: Path,
+    base_url: str,
+    k6_base_url: str | None = None,
+) -> int:
     env = os.environ.copy()
-    env["K6_BASE_URL"] = base_url
-    env["BASE_URL"] = base_url
+    # When k6 runs in Compose, it must use the service DNS name instead of the
+    # host-only localhost URL used by the runner to configure the façade.
+    env["K6_BASE_URL"] = k6_base_url or base_url
+    env["BASE_URL"] = k6_base_url or base_url
     # Rutas relativas a `pruebas-carga/`: funcionan igual con k6 en el host
     # (cwd=CARPETASCRIPTS) que con el perfil k6 de Compose (working_dir=/scripts).
-    summary_rel = Path(os.path.relpath(summary_path, CARPETASCRIPTS))
-    command = k6_cmd + ["run", "--summary-export", str(summary_rel), script.name]
+    summary_rel = Path(os.path.relpath(summary_path, CARPETASCRIPTS)).as_posix()
+    command = k6_cmd + ["run", "--summary-export", summary_rel, script.name]
     print(f"[runner] {' '.join(command)}  (cwd={CARPETASCRIPTS})")
     completed = subprocess.run(command, cwd=CARPETASCRIPTS, env=env, check=False)
     return completed.returncode
@@ -94,8 +109,13 @@ def main() -> int:
     parser.add_argument("-s", "--escenario", help="01, 02, 03 o 04 (o nombre del .js)")
     parser.add_argument("-m", "--modo", choices=["baseline", "variant"], default="baseline")
     parser.add_argument("-r", "--repeticiones", type=int, default=3)
-    parser.add_argument("--split", type=int, default=50, help="% de tráfico a servicios nuevos")
+    parser.add_argument("--split", type=int, default=50, help="%% de tráfico a servicios nuevos")
     parser.add_argument("--base-url", default=os.getenv("K6_BASE_URL", "http://localhost:8000"))
+    parser.add_argument(
+        "--k6-base-url",
+        default=None,
+        help="URL que k6 usa para la fachada (p. ej. http://fachada:8000 si k6 corre en Compose)",
+    )
     parser.add_argument("--k6-cmd", default="k6", help="Comando k6 (ej. 'docker compose --profile k6 run --rm -T k6')")
     parser.add_argument("--resultados", default=str(RESULTADOS))
     parser.add_argument("--list", action="store_true", help="Listar escenarios y salir")
@@ -127,7 +147,7 @@ def main() -> int:
     rows: list[dict] = []
     for rep in range(1, args.repeticiones + 1):
         summary_path = output_dir / f"tmp-summary-{clave}-{args.modo}-{rep}.json"
-        code = run_once(k6_cmd, script, summary_path, args.base_url)
+        code = run_once(k6_cmd, script, summary_path, args.base_url, args.k6_base_url)
         if not summary_path.exists():
             print(f"[runner] ERROR: k6 no generó {summary_path} (exit={code})", file=sys.stderr)
             continue

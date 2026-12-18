@@ -271,7 +271,7 @@ services:
     working_dir: /scripts
     networks: [siga-net]
     volumes:
-      - ./pruebas-carga:/scripts:ro
+      - ./pruebas-carga:/scripts:rw
     environment:
       K6_BASE_URL: ${K6_BASE_URL:-http://fachada:8000}
       TOXIPROXY_URL: http://toxiproxy:8474
