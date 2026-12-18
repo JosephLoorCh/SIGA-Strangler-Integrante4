@@ -1,0 +1,4 @@
+timestamp,escenario,script,modo,repeticion,p95_ms,avg_ms,rps,tasa_error,checks_rate,estado
+2026-12-17T19:48:57Z,04 Degradación del legado,04-degradacion-legado.js,baseline,1,2600.0,2130.0,10.11,0.31810,1.00000,"umbral p95 superado; reconstruido de la salida k6"
+2026-12-17T19:50:01Z,04 Degradación del legado,04-degradacion-legado.js,baseline,2,2620.0,2140.0,10.02,0.30090,1.00000,"umbral p95 superado; reconstruido de la salida k6"
+2026-12-17T19:51:06Z,04 Degradación del legado,04-degradacion-legado.js,baseline,3,2600.0,2150.0,9.96,0.29200,1.00000,"umbral p95 superado; reconstruido de la salida k6"

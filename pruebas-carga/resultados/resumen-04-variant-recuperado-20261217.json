@@ -1,0 +1,48 @@
+{
+  "escenario": "04 Degradación del legado",
+  "modo": "variant",
+  "repeticiones": 3,
+  "split": 50,
+  "origen": "JSON summary-export originales recuperados de ruta con separador Windows literal",
+  "resultados": [
+    {
+      "timestamp": "2026-12-17",
+      "escenario": "04 Degradación del legado",
+      "script": "04-degradacion-legado.js",
+      "modo": "variant",
+      "repeticion": 1,
+      "p95_ms": 4083.6,
+      "avg_ms": 1676.0,
+      "rps": 12.8,
+      "tasa_error": 0.31579,
+      "checks_rate": 1,
+      "estado": "ok (umbral p95 excedido; exit=99)"
+    },
+    {
+      "timestamp": "2026-12-17",
+      "escenario": "04 Degradación del legado",
+      "script": "04-degradacion-legado.js",
+      "modo": "variant",
+      "repeticion": 2,
+      "p95_ms": 2594.5,
+      "avg_ms": 1182.1,
+      "rps": 17.32,
+      "tasa_error": 0.60685,
+      "checks_rate": 1,
+      "estado": "ok (umbral p95 excedido; exit=99)"
+    },
+    {
+      "timestamp": "2026-12-17",
+      "escenario": "04 Degradación del legado",
+      "script": "04-degradacion-legado.js",
+      "modo": "variant",
+      "repeticion": 3,
+      "p95_ms": 4824.8,
+      "avg_ms": 2086.6,
+      "rps": 10.22,
+      "tasa_error": 0.13658,
+      "checks_rate": 1,
+      "estado": "ok (umbral p95 excedido; exit=99)"
+    }
+  ]
+}

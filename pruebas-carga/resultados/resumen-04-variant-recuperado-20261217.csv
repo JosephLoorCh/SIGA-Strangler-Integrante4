@@ -1,0 +1,4 @@
+timestamp,escenario,script,modo,repeticion,p95_ms,avg_ms,rps,tasa_error,checks_rate,estado
+2026-12-17,04 Degradación del legado,04-degradacion-legado.js,variant,1,4083.6,1676.0,12.8,0.31579,1,ok (umbral p95 excedido; exit=99)
+2026-12-17,04 Degradación del legado,04-degradacion-legado.js,variant,2,2594.5,1182.1,17.32,0.60685,1,ok (umbral p95 excedido; exit=99)
+2026-12-17,04 Degradación del legado,04-degradacion-legado.js,variant,3,4824.8,2086.6,10.22,0.13658,1,ok (umbral p95 excedido; exit=99)

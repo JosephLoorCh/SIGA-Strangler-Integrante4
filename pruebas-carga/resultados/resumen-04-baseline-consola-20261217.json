@@ -1,0 +1,49 @@
+{
+  "modo": "baseline",
+  "resultados": [
+    {
+      "modo": "baseline",
+      "checks_rate": 1.0,
+      "estado": "umbral p95 superado; reconstruido de la salida k6",
+      "timestamp": "2026-12-17T19:48:57Z",
+      "repeticion": 1,
+      "avg_ms": 2130.0,
+      "rps": 10.11,
+      "tasa_error": 0.3181,
+      "p95_ms": 2600.0,
+      "escenario": "04 Degradación del legado",
+      "script": "04-degradacion-legado.js"
+    },
+    {
+      "modo": "baseline",
+      "checks_rate": 1.0,
+      "estado": "umbral p95 superado; reconstruido de la salida k6",
+      "timestamp": "2026-12-17T19:50:01Z",
+      "repeticion": 2,
+      "avg_ms": 2140.0,
+      "rps": 10.02,
+      "tasa_error": 0.3009,
+      "p95_ms": 2620.0,
+      "escenario": "04 Degradación del legado",
+      "script": "04-degradacion-legado.js"
+    },
+    {
+      "modo": "baseline",
+      "checks_rate": 1.0,
+      "estado": "umbral p95 superado; reconstruido de la salida k6",
+      "timestamp": "2026-12-17T19:51:06Z",
+      "repeticion": 3,
+      "avg_ms": 2150.0,
+      "rps": 9.96,
+      "tasa_error": 0.292,
+      "p95_ms": 2600.0,
+      "escenario": "04 Degradación del legado",
+      "script": "04-degradacion-legado.js"
+    }
+  ],
+  "escenario": "04 Degradación del legado",
+  "split": 50,
+  "vus_max": 30,
+  "repeticiones": 3,
+  "origen": "Valores reconstruidos de la consola k6; summary-export falló por montaje de solo lectura."
+}

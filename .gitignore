@@ -6,5 +6,7 @@ venv/
 .env
 pruebas-carga/resultados/*
 !pruebas-carga/resultados/.gitkeep
+!pruebas-carga/resultados/resumen-04-*.csv
+!pruebas-carga/resultados/resumen-04-*.json
 *.log
 .DS_Store
